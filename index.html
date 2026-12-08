@@ -1,0 +1,1166 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Nataf distribution builder</title>
+<meta name="claude:search" content="An interactive tool that builds a multivariate Nataf (Gaussian copula) distribution from chosen marginal distributions and a correlation or covariance matrix. You add variables, pick one of ten distribution families by mean and standard deviation, edit the matrix, and see the fitted latent correlation matrix, a joint density contour plot with samples, and a verification table against Liu and Der Kiureghian (1986). Dark plum workbench with rose highlights.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@300;500&family=Inter:wght@400;500;600&display=swap">
+<style>
+/* VOICE work: an engineering computation tool a reviewer can check
+   IDEA a lab workbench: inputs on the bench, the fitted joint density on the plate beside it
+   PICTURE the Nataf joint PDF of a chosen pair, contours + samples + marginal curves
+   COLOUR plum-black ground, white ink, rose for results, dusk for support
+   TYPE Inter Tight 300 for titles and big figures, Inter for text
+   LAYOUT laptop: inputs left half, plot right; 720px: plot under inputs; phone: title, plot, inputs */
+:root{color-scheme:dark;--bg:#1a0f1f;--panel:#23162a;--panel2:#2c1d33;--line:#43314a;--ink:#f7f0f8;--mute:#bdaec3;--rose:#ff8fa3;--dusk:#8f7aa8;--warn:#ffc58a}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;background:var(--bg);color:var(--ink)}
+body{font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:"Inter Tight",Inter,sans-serif;font-weight:300;letter-spacing:-.02em;line-height:1.05;margin:0}
+h2{font-size:clamp(26px,3vw,34px)}
+h3{font-size:19px;font-weight:500;margin-bottom:10px}
+p{margin:0 0 12px}
+a{color:var(--rose)}
+.band{padding:clamp(24px,3.5vw,52px) max(4vw,16px)}
+.wrap{max-width:1240px;margin:0 auto}
+.mute{color:var(--mute)}
+.small{font-size:14px}
+button,select,input,textarea{font:inherit;color:inherit}
+button{cursor:pointer;min-height:40px;border-radius:8px;border:1px solid var(--line);background:var(--panel2);padding:6px 14px;font-weight:500}
+button:hover{border-color:var(--dusk)}
+button.go{background:var(--rose);color:#2a0f1a;border-color:var(--rose)}
+button:disabled{opacity:.5;cursor:default}
+:focus-visible{outline:2px solid var(--rose);outline-offset:2px}
+input,select,textarea{max-width:100%;background:#140b18;border:1px solid var(--line);border-radius:6px;padding:6px 8px;font-size:16px}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;font-variant-numeric:tabular-nums}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.stack td{display:flex;justify-content:space-between;gap:12px;border:0!important;padding:3px 0!important}.stack td::before{content:attr(data-l);color:var(--mute)}}
+</style>
+</head>
+<body>
+
+<style>
+.top{border-bottom:1px solid var(--line);padding-bottom:18px}
+.top .wrap{display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:12px 32px}
+.top h1{font-size:clamp(32px,4.4vw,50px)}
+.top p{max-width:62ch;margin:10px 0 0;color:var(--mute)}
+nav{display:flex;flex-wrap:wrap;gap:6px 18px;font-size:15px}
+nav a{color:var(--ink);text-decoration:none;border-bottom:1px solid var(--dusk)}
+</style>
+<header class="band top">
+  <div class="wrap">
+    <div>
+      <h1>Nataf distribution builder</h1>
+      <p>Joint distribution of correlated random variables from their marginals and a correlation or covariance matrix, after Liu and Der Kiureghian (1986). Everything is computed in your browser.</p>
+    </div>
+    <nav aria-label="Sections"><a href="#model">Model</a><a href="#results">Results</a><a href="#verify">Verification</a><a href="#guide">How to use</a></nav>
+  </div>
+</header>
+
+<style>
+.bench{display:grid;grid-template-columns:minmax(0,49fr) minmax(0,51fr);gap:28px;align-items:start}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:18px}
+.card+.card{margin-top:16px}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.head{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:baseline;gap:8px;margin-bottom:12px}
+.head h3{margin:0}
+#vars td,#vars th{padding:5px 4px;text-align:left;border-bottom:1px solid var(--line);vertical-align:middle}
+#vars th{font-weight:500;font-size:13px;color:var(--mute)}
+#vars input{width:100%}
+#vars td:first-child input{width:6.4em}
+#vars td:nth-child(2){min-width:11em}
+#vars input.num{width:5em;text-align:right}
+#vars select{width:100%}
+#vars .par{display:block;font-size:13px;color:var(--mute);margin-top:3px}
+@media(max-width:600px){#vars td:nth-child(2){display:block}#vars td:nth-child(2)::before{display:block;margin-bottom:4px}#vars td:first-child input{width:60%}}
+#vars .x{min-height:34px;min-width:34px;padding:2px 8px;background:none;font-size:18px;line-height:1}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:8px;overflow:hidden}
+.seg button{border:0;border-radius:0;background:none;min-height:36px}
+.seg button[aria-pressed=true]{background:var(--dusk);color:#170c1b}
+#mat input{width:4.8em;text-align:right;padding:5px 6px}
+#mat th{font-weight:500;font-size:13px;color:var(--mute);padding:3px 6px}
+#mat td{padding:2px}
+#mat input[readonly]{background:none;border-color:transparent;color:var(--mute)}
+#mat input.bad{border-color:var(--warn)}
+.runbar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-top:16px}
+.runbar label{font-size:14px;color:var(--mute);display:flex;gap:6px;align-items:center}
+.runbar input{width:6.5em}
+#msg{min-height:1.5em;margin-top:10px;font-size:15px}
+#msg.err{color:var(--warn)}
+.plate{position:sticky;top:12px}
+.fig{position:relative;height:clamp(380px,46vw,560px);border-radius:12px;overflow:hidden;background:#140b18;border:1px solid var(--line)}
+.fig canvas{position:absolute;inset:0;width:100%;height:100%}
+.pairbar{display:flex;flex-wrap:wrap;gap:10px 16px;align-items:center;margin:12px 0 0;font-size:14px}
+.pairbar select{max-width:13em}
+.figs{display:grid;grid-template-columns:repeat(auto-fit,minmax(7.5em,1fr));gap:8px;margin-top:12px}
+.figs div{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:8px 12px}
+.figs span{display:block;font-size:13px;color:var(--mute)}
+.figs b{font:300 24px/1.2 "Inter Tight",Inter,sans-serif}
+@media(max-width:900px){.bench{grid-template-columns:minmax(0,1fr)}.plate{position:static;order:-1}}
+</style>
+<section class="band" id="model">
+  <div class="wrap bench">
+    <div>
+      <div class="card">
+        <div class="head"><h3>Marginal distributions</h3>
+          <label class="small mute">Example <select id="preset"></select></label></div>
+        <div class="scroll"><table id="vars" class="stack" style="width:100%">
+          <thead><tr><th>Name</th><th>Distribution and parameters</th><th>Mean</th><th>Std. dev.</th><th></th></tr></thead>
+          <tbody></tbody></table></div>
+        <div class="row" style="margin-top:10px"><button id="add" type="button">Add variable</button><span class="small mute">Each family is set by its mean and standard deviation.</span></div>
+      </div>
+      <div class="card">
+        <div class="head"><h3 id="mattitle">Correlation matrix</h3>
+          <div class="seg" role="group" aria-label="Matrix type"><button type="button" id="m-corr" aria-pressed="true">Correlation</button><button type="button" id="m-cov" aria-pressed="false">Covariance</button></div></div>
+        <div class="scroll"><table id="mat"></table></div>
+        <p class="small mute" style="margin:10px 0 0">Edit any off-diagonal cell; its mirror updates. In covariance mode the diagonal is σ² from the table above.</p>
+        <div class="runbar">
+          <button class="go" id="run" type="button">Fit model</button>
+          <label>Samples <input id="n" inputmode="numeric" value="5000"></label>
+          <label>Seed <input id="seed" inputmode="numeric" value="2026"></label>
+        </div>
+        <div id="msg" role="status" aria-live="polite"></div>
+      </div>
+    </div>
+    <div class="plate">
+      <div class="fig"><canvas id="pair" aria-label="Joint density of the selected pair"></canvas></div>
+      <div class="pairbar">
+        <label>Horizontal <select id="px"></select></label>
+        <label>Vertical <select id="py"></select></label>
+        <span class="mute">Shading and contours: Nataf joint PDF. Dots: samples.</span>
+      </div>
+      <div class="figs" id="pairfigs"></div>
+    </div>
+  </div>
+</section>
+
+<style>
+#results{background:var(--panel);border-block:1px solid var(--line)}
+.status{display:grid;grid-template-columns:repeat(auto-fit,minmax(11em,1fr));gap:10px;margin:18px 0 22px}
+.status div{border-left:2px solid var(--dusk);padding:2px 12px}
+.status span{display:block;font-size:13px;color:var(--mute)}
+.status b{font:300 28px/1.2 "Inter Tight",Inter,sans-serif;white-space:nowrap}
+.tabs{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:12px}
+.tabs button{min-height:36px;font-size:14px;background:none}
+.tabs button[aria-pressed=true]{background:var(--rose);color:#2a0f1a;border-color:var(--rose)}
+.heat td,.heat th{padding:7px 10px;text-align:right;white-space:nowrap}
+.heat th{font-weight:500;color:var(--mute);font-size:14px}
+.heat td{border:1px solid var(--bg)}
+.twocol{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:28px;margin-top:28px}
+.kv td,.kv th{padding:5px 8px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap}
+.kv th{text-align:left;font-weight:500;color:var(--mute)}
+.kv input{width:7em;text-align:right}
+@media(max-width:900px){.twocol{grid-template-columns:minmax(0,1fr)}}
+</style>
+<section class="band" id="results">
+  <div class="wrap">
+    <h2>Fitted model</h2>
+    <p class="mute" style="margin-top:10px;max-width:70ch">For every pair the latent correlation r₀ is solved from ρ = E[h<sub>i</sub>(Z<sub>i</sub>) h<sub>j</sub>(Z<sub>j</sub>)], with h = (F⁻¹(Φ(z)) − μ)/σ, by 128-point Gauss–Hermite quadrature and Brent's method; a 64-point rule checks convergence.</p>
+    <div class="status" id="status"></div>
+    <div class="tabs" id="tabs"></div>
+    <p class="small mute" id="tabnote"></p>
+    <div class="scroll"><table class="heat" id="heat"></table></div>
+    <div class="twocol">
+      <div>
+        <h3>Samples</h3>
+        <p class="small mute" id="sampnote"></p>
+        <div class="scroll"><table class="kv" id="samp"></table></div>
+        <div class="row" style="margin-top:12px"><button id="dl" type="button">Download CSV</button><button id="copycsv" type="button">Copy CSV</button><span id="dlmsg" class="small mute"></span></div>
+      </div>
+      <div>
+        <h3>Transform a point</h3>
+        <p class="small mute">x → z = Φ⁻¹(F(x)) → u = L₀⁻¹z, and the joint density at x. This is the map FORM uses.</p>
+        <div class="scroll"><table class="kv" id="pt"></table></div>
+        <p id="ptout" style="margin-top:10px"></p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<style>
+.vgrid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:28px;margin-top:20px}
+.vt td,.vt th{padding:6px 8px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap}
+.vt th{font-weight:500;color:var(--mute);font-size:14px}
+.vt td:first-child,.vt th:first-child{text-align:left;white-space:normal}
+.vt .f{font-size:13px;color:var(--mute);display:block}
+.ok{color:#a8e6c4}
+.vsum{font:300 clamp(24px,3vw,32px)/1.2 "Inter Tight",Inter,sans-serif;margin:8px 0 4px}
+@media(max-width:900px){.vgrid{grid-template-columns:minmax(0,1fr)}}
+</style>
+<section class="band" id="verify">
+  <div class="wrap">
+    <h2>Verification against Liu and Der Kiureghian (1986)</h2>
+    <p class="mute" style="margin-top:10px;max-width:72ch">These cases are recomputed live in this browser. Exact results are matched to rounding error; the published regression formulas for F = r₀/ρ are matched within their fitting accuracy (each pair uses mean 1 and c.o.v. 0.3 unless δ is given).</p>
+    <div id="vsum" class="vsum mute">Running benchmarks…</div>
+    <div class="vgrid">
+      <div><h3>Exact results</h3><div class="scroll"><table class="vt" id="vexact"></table></div>
+        <h3 style="margin-top:24px">Normal paired with each family, ρ = 0.5</h3><p class="small mute">Each cell: computed F, with the published value beneath.</p><div class="scroll"><table class="vt" id="vnx"></table></div></div>
+      <div><h3>Non-normal pairs, F as a function of ρ</h3><p class="small mute">Both variables have c.o.v. 0.3. Computed F above, published below.</p><div class="scroll"><table class="vt" id="vpair"></table></div></div>
+    </div>
+  </div>
+</section>
+
+<style>
+#guide{background:var(--panel);border-top:1px solid var(--line)}
+.steps{display:grid;grid-template-columns:repeat(auto-fit,minmax(16em,1fr));gap:20px 28px;margin-top:18px}
+.steps h3{font-size:17px}
+.steps p{color:var(--mute);font-size:15px}
+details{margin-top:24px;border:1px solid var(--line);border-radius:10px;padding:12px 16px;background:var(--bg)}
+summary{cursor:pointer;font-weight:500}
+textarea{width:100%;min-height:220px;font:13px/1.5 ui-monospace,Menlo,Consolas,monospace;margin-top:10px}
+footer{padding:20px max(4vw,16px);font-size:14px;color:var(--mute);border-top:1px solid var(--line)}
+</style>
+<section class="band" id="guide">
+  <div class="wrap">
+    <h2>How to use</h2>
+    <div class="steps">
+      <div><h3>1. Define the marginals</h3><p>Add one row per random variable. Choose the family and give its mean and standard deviation; the page derives the family's parameters. Lognormal, gamma, Fréchet and Weibull need a positive mean; exponential and Rayleigh are shifted two-parameter forms.</p></div>
+      <div><h3>2. Enter the dependence</h3><p>Type the correlation coefficients ρ<sub>ij</sub>, or switch to covariance and type Cov(X<sub>i</sub>, X<sub>j</sub>). The matrix must be symmetric and positive semidefinite.</p></div>
+      <div><h3>3. Fit and read the results</h3><p>Press Fit model. The latent matrix R₀ is the correlation of the underlying standard normals; F = r₀/ρ shows how much each coefficient was adjusted. Pick any pair to see its joint density.</p></div>
+      <div><h3>4. When a fit fails</h3><p>A Nataf model cannot reach every ρ: each pair has an attainable range (shown under Lower and Upper bound), and the assembled R₀ must be positive definite. The message names the pair or the eigenvalue that failed.</p></div>
+      <div><h3>5. Use the samples</h3><p>Samples are drawn as u ~ N(0, I), z = L₀u, x<sub>i</sub> = F<sub>i</sub>⁻¹(Φ(z<sub>i</sub>)). Download or copy them as CSV, or transform any point to standard normal space.</p></div>
+      <div><h3>6. Save or share a model</h3><p>The JSON below holds the current inputs. Copy it to keep a model, or paste one in and press Apply. To give the tool to someone else, send them this index.html file.</p></div>
+    </div>
+    <details>
+      <summary>Model as JSON</summary>
+      <textarea id="json" spellcheck="false" aria-label="Model as JSON"></textarea>
+      <div class="row" style="margin-top:8px"><button id="jcopy" type="button">Copy</button><button id="japply" type="button">Apply</button><span id="jmsg" class="small mute"></span></div>
+    </details>
+  </div>
+</section>
+<footer>Families: normal, uniform, shifted exponential, shifted Rayleigh, Type I largest and smallest, lognormal, gamma, Type II largest, Type III smallest. Reference: Liu, P.-L. and Der Kiureghian, A. (1986), Multivariate distribution models with prescribed marginals and covariances, Probabilistic Engineering Mechanics 1(2), 105–112.</footer>
+
+<script id="core">
+/* nataf-core.js: Nataf (Gaussian copula) model with prescribed marginals and
+   correlation/covariance. Runs in any browser or in Node; no dependencies. */
+(function (root) {
+"use strict";
+const SQ2PI = Math.sqrt(2 * Math.PI), EULER = 0.5772156649015329;
+
+/* ---------- special functions ---------- */
+// Standard normal lower-tail probability (Hart 1968 / West 2005), relative
+// accuracy close to machine precision in both tails.
+function Phi(x) {
+  const a = Math.abs(x);
+  let c;
+  if (a > 39) c = 0;
+  else {
+    const e = Math.exp(-a * a / 2);
+    if (a < 2.5) {
+      let b = 3.52624965998911e-2 * a + 0.700383064443688;
+      b = b * a + 6.37396220353165; b = b * a + 33.912866078383;
+      b = b * a + 112.079291497871; b = b * a + 221.213596169931;
+      b = b * a + 220.206867912376;
+      let d = 8.83883476483184e-2 * a + 1.75566716318264;
+      d = d * a + 16.064177579207; d = d * a + 86.7807322029461;
+      d = d * a + 296.564248779674; d = d * a + 637.333633378831;
+      d = d * a + 793.826512519948; d = d * a + 440.413735824752;
+      c = e * b / d;
+    } else {
+      let b = a;                       // continued fraction, evaluated backwards
+      for (let k = 60; k >= 1; k--) b = a + k / b;
+      c = e / b / SQ2PI;
+    }
+  }
+  return x > 0 ? 1 - c : c;
+}
+const phi = (x) => Math.exp(-x * x / 2) / SQ2PI;
+
+// Inverse normal CDF: Acklam's rational approximation + one Halley step.
+const IA = [-3.969683028665376e1, 2.209460984245205e2, -2.759285104469687e2,
+  1.38357751867269e2, -3.066479806614716e1, 2.506628277459239];
+const IB = [-5.447609879822406e1, 1.615858368580409e2, -1.556989798598866e2,
+  6.680131188771972e1, -1.328068155288572e1];
+const IC = [-7.784894002430293e-3, -3.223964580411365e-1, -2.400758277161838,
+  -2.549671010218465, 4.374664141464968, 2.938163982698783];
+const ID = [7.784695709041462e-3, 3.224671290700398e-1, 2.445134137142996,
+  3.754408661907416];
+function lowerTailInv(p) {            // z with Phi(z) = p, for 0 < p <= 0.5
+  let x;
+  if (p < 0.02425) {
+    const q = Math.sqrt(-2 * Math.log(p));
+    x = (((((IC[0]*q+IC[1])*q+IC[2])*q+IC[3])*q+IC[4])*q+IC[5]) /
+        ((((ID[0]*q+ID[1])*q+ID[2])*q+ID[3])*q+1);
+  } else {
+    const q = p - 0.5, r = q * q;
+    x = (((((IA[0]*r+IA[1])*r+IA[2])*r+IA[3])*r+IA[4])*r+IA[5])*q /
+        (((((IB[0]*r+IB[1])*r+IB[2])*r+IB[3])*r+IB[4])*r+1);
+  }
+  for (let k = 0; k < 2; k++) {        // Halley refinement in relative form
+    const e = Phi(x) - p, u = e * SQ2PI * Math.exp(x * x / 2);
+    x -= u / (1 + x * u / 2);
+  }
+  return x;
+}
+// Normal score from a lower-tail probability p and upper-tail q = 1 - p,
+// using whichever tail is smaller so that no precision is lost.
+function score(p, q) {
+  if (!(p > 0)) return -Infinity;
+  if (!(q > 0)) return Infinity;
+  return p <= q ? lowerTailInv(p) : -lowerTailInv(q);
+}
+
+// log Gamma (Lanczos, g = 7)
+const LG = [0.99999999999980993, 676.5203681218851, -1259.1392167224028,
+  771.32342877765313, -176.61502916214059, 12.507343278686905,
+  -0.13857109526572012, 9.9843695780195716e-6, 1.5056327351493116e-7];
+function lgamma(x) {
+  if (x < 0.5) return Math.log(Math.PI / Math.abs(Math.sin(Math.PI * x))) - lgamma(1 - x);
+  x -= 1;
+  let a = LG[0];
+  const t = x + 7.5;
+  for (let i = 1; i < 9; i++) a += LG[i] / (x + i);
+  return 0.5 * Math.log(2 * Math.PI) + (x + 0.5) * Math.log(t) - t + Math.log(a);
+}
+// Regularized incomplete gamma: returns [P(a,x), Q(a,x)]
+function incgamma(a, x) {
+  if (x <= 0) return [0, 1];
+  const lead = Math.exp(a * Math.log(x) - x - lgamma(a));
+  if (x < a + 1) {                     // series for P
+    let ap = a, sum = 1 / a, del = sum;
+    for (let n = 0; n < 1000; n++) {
+      ap += 1; del *= x / ap; sum += del;
+      if (Math.abs(del) < Math.abs(sum) * 1e-16) break;
+    }
+    const P = sum * lead;
+    return [P, 1 - P];
+  }
+  // continued fraction for Q (modified Lentz)
+  let b = x + 1 - a, c = 1e300, d = 1 / b, h = d;
+  for (let i = 1; i < 1000; i++) {
+    const an = -i * (i - a);
+    b += 2;
+    d = an * d + b; if (Math.abs(d) < 1e-300) d = 1e-300;
+    c = b + an / c; if (Math.abs(c) < 1e-300) c = 1e-300;
+    d = 1 / d;
+    const del = d * c; h *= del;
+    if (Math.abs(del - 1) < 1e-16) break;
+  }
+  const Q = lead * h;
+  return [1 - Q, Q];
+}
+
+/* ---------- marginal distributions (Liu & Der Kiureghian 1986 set) ----------
+   Every family is specified by its mean m and standard deviation s.
+   tailQ(z) returns x with F(x) = Phi(z), evaluated from the smaller tail.   */
+function solveShape(target, f, lo, hi) {       // f increasing in k on [lo, hi]
+  for (let i = 0; i < 200; i++) {
+    const mid = 0.5 * (lo + hi);
+    if (f(mid) > target) hi = mid; else lo = mid;
+    if (hi - lo < 1e-14 * hi) break;
+  }
+  return 0.5 * (lo + hi);
+}
+const FAMILIES = {
+  normal: {label: "Normal", make(m, s) {
+    return {param: `μ = ${fmt(m)}, σ = ${fmt(s)}`,
+      q: (z) => m + s * z,
+      cdf2: (x) => { const t = (x - m) / s; return [Phi(t), Phi(-t)]; },
+      lpdf: (x) => -0.5 * ((x - m) / s) ** 2 - Math.log(s * SQ2PI)};
+  }},
+  uniform: {label: "Uniform", make(m, s) {
+    const a = m - Math.sqrt(3) * s, b = m + Math.sqrt(3) * s, w = b - a;
+    return {param: `a = ${fmt(a)}, b = ${fmt(b)}`, lo: a, hi: b,
+      q: (z) => z <= 0 ? a + w * Phi(z) : b - w * Phi(-z),
+      cdf2: (x) => x <= a ? [0, 1] : x >= b ? [1, 0] : [(x - a) / w, (b - x) / w],
+      lpdf: (x) => x < a || x > b ? -Infinity : -Math.log(w)};
+  }},
+  exponential: {label: "Shifted exponential", make(m, s) {
+    const lam = 1 / s, x0 = m - s;
+    return {param: `λ = ${fmt(lam)}, x₀ = ${fmt(x0)}`, lo: x0,
+      q: (z) => x0 + s * (z <= 0 ? -Math.log1p(-Phi(z)) : -Math.log(Phi(-z))),
+      cdf2: (x) => { if (x <= x0) return [0, 1]; const Q = Math.exp(-lam * (x - x0)); return [-Math.expm1(-lam * (x - x0)), Q]; },
+      lpdf: (x) => x < x0 ? -Infinity : Math.log(lam) - lam * (x - x0)};
+  }},
+  rayleigh: {label: "Shifted Rayleigh", make(m, s) {
+    const a = s / Math.sqrt(2 - Math.PI / 2), x0 = m - a * Math.sqrt(Math.PI / 2);
+    return {param: `α = ${fmt(a)}, x₀ = ${fmt(x0)}`, lo: x0,
+      q: (z) => x0 + a * Math.sqrt(2 * (z <= 0 ? -Math.log1p(-Phi(z)) : -Math.log(Phi(-z)))),
+      cdf2: (x) => { if (x <= x0) return [0, 1]; const t = (x - x0) ** 2 / (2 * a * a); return [-Math.expm1(-t), Math.exp(-t)]; },
+      lpdf: (x) => x < x0 ? -Infinity : Math.log((x - x0) / (a * a)) - (x - x0) ** 2 / (2 * a * a)};
+  }},
+  gumbelMax: {label: "Type I largest (Gumbel)", make(m, s) {
+    const b = s * Math.sqrt(6) / Math.PI, u = m - EULER * b;
+    return {param: `u = ${fmt(u)}, β = ${fmt(b)}`,
+      q: (z) => u - b * Math.log(z <= 0 ? -Math.log(Phi(z)) : -Math.log1p(-Phi(-z))),
+      cdf2: (x) => { const t = Math.exp(-(x - u) / b); return [Math.exp(-t), -Math.expm1(-t)]; },
+      lpdf: (x) => { const y = (x - u) / b; return -y - Math.exp(-y) - Math.log(b); }};
+  }},
+  gumbelMin: {label: "Type I smallest", make(m, s) {
+    const b = s * Math.sqrt(6) / Math.PI, u = m + EULER * b;
+    return {param: `u = ${fmt(u)}, β = ${fmt(b)}`,
+      q: (z) => u + b * Math.log(z <= 0 ? -Math.log1p(-Phi(z)) : -Math.log(Phi(-z))),
+      cdf2: (x) => { const t = Math.exp((x - u) / b); return [-Math.expm1(-t), Math.exp(-t)]; },
+      lpdf: (x) => { const y = (x - u) / b; return y - Math.exp(y) - Math.log(b); }};
+  }},
+  lognormal: {label: "Lognormal", positive: true, make(m, s) {
+    const zeta = Math.sqrt(Math.log1p((s / m) ** 2)), lam = Math.log(m) - zeta * zeta / 2;
+    return {param: `λ = ${fmt(lam)}, ζ = ${fmt(zeta)}`, lo: 0,
+      q: (z) => Math.exp(lam + zeta * z),
+      cdf2: (x) => { if (x <= 0) return [0, 1]; const t = (Math.log(x) - lam) / zeta; return [Phi(t), Phi(-t)]; },
+      lpdf: (x) => x <= 0 ? -Infinity : -0.5 * ((Math.log(x) - lam) / zeta) ** 2 - Math.log(x * zeta * SQ2PI)};
+  }},
+  gamma: {label: "Gamma", positive: true, make(m, s) {
+    const k = (m / s) ** 2, th = s * s / m, lg = lgamma(k);
+    const lpdfStd = (t) => (k - 1) * Math.log(t) - t - lg;
+    function q(z) {                      // Newton on the smaller tail, in logs
+      const up = z > 0, lp = Math.log(Phi(-Math.abs(z)));
+      const c = 1 / (9 * k);
+      let t = k * Math.max(1 - c + z * Math.sqrt(c), 0.05) ** 3;   // Wilson-Hilferty start
+      if (!(t > 0) || !isFinite(t)) t = k;
+      for (let i = 0; i < 100; i++) {
+        const [P, Q] = incgamma(k, t), T = up ? Q : P;
+        if (!(T > 0)) { t = up ? t * 0.5 : t * 2; continue; }
+        const step = (Math.log(T) - lp) * T / Math.exp(lpdfStd(t)) * (up ? -1 : 1);
+        let tn = t - step;
+        if (tn <= 0) tn = t / 10;
+        if (Math.abs(tn - t) < 1e-15 * t) { t = tn; break; }
+        t = tn;
+      }
+      return th * t;
+    }
+    return {param: `k = ${fmt(k)}, θ = ${fmt(th)}`, lo: 0, q,
+      cdf2: (x) => x <= 0 ? [0, 1] : incgamma(k, x / th),
+      lpdf: (x) => x <= 0 ? -Infinity : lpdfStd(x / th) - Math.log(th)};
+  }},
+  frechet: {label: "Type II largest (Fréchet)", positive: true, make(m, s) {
+    const d2 = (s / m) ** 2;
+    const k = solveShape(-d2, (k) => -(Math.exp(lgamma(1 - 2 / k) - 2 * lgamma(1 - 1 / k)) - 1), 2.0000001, 1e4);
+    const v = m / Math.exp(lgamma(1 - 1 / k));
+    return {param: `k = ${fmt(k)}, v = ${fmt(v)}`, lo: 0,
+      q: (z) => v * (z <= 0 ? -Math.log(Phi(z)) : -Math.log1p(-Phi(-z))) ** (-1 / k),
+      cdf2: (x) => { if (x <= 0) return [0, 1]; const t = (v / x) ** k; return [Math.exp(-t), -Math.expm1(-t)]; },
+      lpdf: (x) => x <= 0 ? -Infinity : Math.log(k / v) - (k + 1) * Math.log(x / v) - (v / x) ** k};
+  }},
+  weibull: {label: "Type III smallest (Weibull)", positive: true, make(m, s) {
+    const d2 = (s / m) ** 2;
+    const k = solveShape(-d2, (k) => -(Math.exp(lgamma(1 + 2 / k) - 2 * lgamma(1 + 1 / k)) - 1), 0.05, 1e4);
+    const w = m / Math.exp(lgamma(1 + 1 / k));
+    return {param: `k = ${fmt(k)}, w = ${fmt(w)}`, lo: 0,
+      q: (z) => w * (z <= 0 ? -Math.log1p(-Phi(z)) : -Math.log(Phi(-z))) ** (1 / k),
+      cdf2: (x) => { if (x <= 0) return [0, 1]; const t = (x / w) ** k; return [-Math.expm1(-t), Math.exp(-t)]; },
+      lpdf: (x) => x <= 0 ? -Infinity : Math.log(k / w) + (k - 1) * Math.log(x / w) - (x / w) ** k};
+  }},
+};
+function fmt(v) { return Number(v.toPrecision(4)).toString(); }
+
+function marginal(spec) {
+  const fam = FAMILIES[spec.family];
+  if (!fam) throw new Error(`Unknown family "${spec.family}"`);
+  const m = Number(spec.mean), s = Number(spec.sd);
+  if (!isFinite(m) || !isFinite(s) || !(s > 0)) throw new Error(`${fam.label}: mean must be finite and SD positive`);
+  if (fam.positive && !(m > 0)) throw new Error(`${fam.label}: mean must be positive`);
+  if (spec.family === "frechet" && s / m >= 1e3) throw new Error("Fréchet: c.o.v. too large");
+  const d = fam.make(m, s);
+  return Object.assign(d, {family: spec.family, label: fam.label, mean: m, sd: s,
+    name: spec.name || fam.label});
+}
+
+/* ---------- Gauss-Hermite rule for the standard normal weight ---------- */
+const ghCache = {};
+function gaussHermite(n) {           // nodes/weights for ∫ f(z) φ(z) dz
+  if (ghCache[n]) return ghCache[n];
+  // physicists' Hermite roots by Newton iteration (Numerical Recipes gauher)
+  const x = new Float64Array(n), w = new Float64Array(n), m = (n + 1) >> 1;
+  const PIM4 = 0.7511255444649425;
+  let z = 0;
+  for (let i = 0; i < m; i++) {
+    if (i === 0) z = Math.sqrt(2 * n + 1) - 1.85575 * Math.pow(2 * n + 1, -0.16667);
+    else if (i === 1) z -= 1.14 * Math.pow(n, 0.426) / z;
+    else if (i === 2) z = 1.86 * z - 0.86 * x[0];
+    else if (i === 3) z = 1.91 * z - 0.91 * x[1];
+    else z = 2 * z - x[i - 2];
+    let pp = 0;
+    for (let it = 0; it < 100; it++) {
+      let p1 = PIM4, p2 = 0;
+      for (let j = 0; j < n; j++) {
+        const p3 = p2; p2 = p1;
+        p1 = z * Math.sqrt(2 / (j + 1)) * p2 - Math.sqrt(j / (j + 1)) * p3;
+      }
+      pp = Math.sqrt(2 * n) * p2;
+      const z1 = z; z = z1 - p1 / pp;
+      if (Math.abs(z - z1) <= 1e-15 * Math.max(1, Math.abs(z))) break;
+    }
+    x[i] = z; x[n - 1 - i] = -z;
+    w[i] = 2 / (pp * pp); w[n - 1 - i] = w[i];
+  }
+  // change of variable z = √2·t, weight exp(-t²) → φ(z)
+  const nodes = [], weights = [];
+  for (let i = n - 1; i >= 0; i--) {
+    const zi = Math.SQRT2 * x[i];
+    if (Math.abs(zi) <= 25) { nodes.push(zi); weights.push(w[i] / Math.sqrt(Math.PI)); }
+  }
+  return (ghCache[n] = {z: Float64Array.from(nodes), w: Float64Array.from(weights)});
+}
+
+/* ---------- correlation map ρ_ij(r) by tensor Gauss-Hermite quadrature ---------- */
+function makeQuad(n, margs) {
+  const {z, w} = gaussHermite(n);
+  const h = margs.map((M) => Float64Array.from(z, (t) => (M.q(t) - M.mean) / M.sd));
+  const moments = h.map((hi) => {
+    let m1 = 0, m2 = 0;
+    for (let k = 0; k < z.length; k++) { m1 += w[k] * hi[k]; m2 += w[k] * hi[k] * hi[k]; }
+    return Math.max(Math.abs(m1), Math.abs(m2 - 1));
+  });
+  function corr(i, j, r) {
+    if (r === 0) return 0;
+    const Mi = h[i], Mj = margs[j], mj = Mj.mean, sj = Mj.sd;
+    if (Math.abs(r) === 1) {
+      let s = 0;
+      for (let a = 0; a < z.length; a++) s += w[a] * Mi[a] * (Mj.q(r * z[a]) - mj) / sj;
+      return s;
+    }
+    const c = Math.sqrt(1 - r * r);
+    let s = 0;
+    for (let a = 0; a < z.length; a++) {
+      let inner = 0;
+      const base = r * z[a];
+      for (let b = 0; b < z.length; b++) inner += w[b] * (Mj.q(base + c * z[b]) - mj);
+      s += w[a] * Mi[a] * inner;
+    }
+    return s / sj;
+  }
+  return {corr, moments, size: z.length};
+}
+
+function brent(f, a, b, fa, fb, tol) {
+  let c = a, fc = fa, d = b - a, e = d;
+  for (let it = 0; it < 200; it++) {
+    if (fb * fc > 0) { c = a; fc = fa; d = e = b - a; }
+    if (Math.abs(fc) < Math.abs(fb)) { a = b; b = c; c = a; fa = fb; fb = fc; fc = fa; }
+    const tol1 = 2e-16 * Math.abs(b) + tol / 2, xm = (c - b) / 2;
+    if (Math.abs(xm) <= tol1 || fb === 0) return b;
+    if (Math.abs(e) >= tol1 && Math.abs(fa) > Math.abs(fb)) {
+      const s = fb / fa;
+      let p, q;
+      if (a === c) { p = 2 * xm * s; q = 1 - s; }
+      else {
+        const qq = fa / fc, rr = fb / fc;
+        p = s * (2 * xm * qq * (qq - rr) - (b - a) * (rr - 1));
+        q = (qq - 1) * (rr - 1) * (s - 1);
+      }
+      if (p > 0) q = -q; else p = -p;
+      if (2 * p < Math.min(3 * xm * q - Math.abs(tol1 * q), Math.abs(e * q))) { e = d; d = p / q; }
+      else { d = xm; e = d; }
+    } else { d = xm; e = d; }
+    a = b; fa = fb;
+    b += Math.abs(d) > tol1 ? d : (xm > 0 ? tol1 : -tol1);
+    fb = f(b);
+  }
+  return b;
+}
+
+/* ---------- linear algebra ---------- */
+function cholesky(A) {
+  const n = A.length, L = A.map(() => new Array(n).fill(0));
+  for (let i = 0; i < n; i++) for (let j = 0; j <= i; j++) {
+    let s = A[i][j];
+    for (let k = 0; k < j; k++) s -= L[i][k] * L[j][k];
+    if (i === j) { if (!(s > 0)) return null; L[i][i] = Math.sqrt(s); }
+    else L[i][j] = s / L[j][j];
+  }
+  return L;
+}
+function minEigen(A) {                 // cyclic Jacobi, symmetric A
+  const n = A.length, a = A.map((r) => r.slice());
+  for (let sweep = 0; sweep < 100; sweep++) {
+    let off = 0;
+    for (let p = 0; p < n; p++) for (let q = p + 1; q < n; q++) off += a[p][q] ** 2;
+    if (off < 1e-30) break;
+    for (let p = 0; p < n; p++) for (let q = p + 1; q < n; q++) {
+      if (Math.abs(a[p][q]) < 1e-300) continue;
+      const th = (a[q][q] - a[p][p]) / (2 * a[p][q]);
+      const t = Math.sign(th || 1) / (Math.abs(th) + Math.sqrt(th * th + 1));
+      const c = 1 / Math.sqrt(t * t + 1), s = t * c;
+      for (let k = 0; k < n; k++) {
+        const akp = a[k][p], akq = a[k][q];
+        a[k][p] = c * akp - s * akq; a[k][q] = s * akp + c * akq;
+      }
+      for (let k = 0; k < n; k++) {
+        const apk = a[p][k], aqk = a[q][k];
+        a[p][k] = c * apk - s * aqk; a[q][k] = s * apk + c * aqk;
+      }
+    }
+  }
+  return Math.min(...a.map((r, i) => r[i]));
+}
+
+/* ---------- Nataf model ---------- */
+function fitNataf(specs, opts = {}) {
+  const margs = specs.map(marginal), d = margs.length;
+  if (!d) throw new Error("Add at least one variable");
+  const order = opts.order || 64, tol = opts.tol || 1e-7;
+  let R = opts.correlation, C = opts.covariance;
+  if ((R == null) === (C == null)) throw new Error("Supply exactly one of correlation or covariance");
+  const M = (R || C).map((row) => row.map(Number));
+  if (M.length !== d || M.some((row) => row.length !== d || row.some((v) => !isFinite(v))))
+    throw new Error(`Expected a finite ${d}×${d} matrix`);
+  if (C) for (let i = 0; i < d; i++) for (let j = 0; j < d; j++) M[i][j] /= margs[i].sd * margs[j].sd;
+  for (let i = 0; i < d; i++) {
+    if (Math.abs(M[i][i] - 1) > 1e-8) throw new Error(C ? `Covariance diagonal ${i + 1} must equal σ² = ${fmt(margs[i].sd ** 2)}` : "Correlation diagonal must be 1");
+    for (let j = 0; j < i; j++) if (Math.abs(M[i][j] - M[j][i]) > 1e-12) throw new Error("Matrix must be symmetric");
+  }
+  const target = M.map((row, i) => row.map((v, j) => (i === j ? 1 : (v + M[j][i]) / 2)));
+  if (d > 1 && minEigen(target) < -1e-12) throw new Error("Target correlation matrix is not positive semidefinite");
+
+  const low = makeQuad(order, margs), high = makeQuad(2 * order, margs);
+  low.moments.concat(high.moments).forEach((e, k) => {
+    if (!(e <= Math.max(tol, 1e-6))) throw new Error(`${margs[k % d].name}: marginal moment check failed (${e.toExponential(1)})`);
+  });
+  const I = () => target.map((row, i) => row.map((_, j) => (i === j ? 1 : 0)));
+  const latent = I(), achieved = I(), lower = I(), upper = I(), ratio = I();
+  const pairs = [];
+  for (let i = 0; i < d; i++) for (let j = 0; j < i; j++) {
+    const rho = target[i][j], tag = `(${j + 1}, ${i + 1})`;
+    const lo = high.corr(i, j, -1), hi = high.corr(i, j, 1);
+    if (Math.max(Math.abs(lo - low.corr(i, j, -1)), Math.abs(hi - low.corr(i, j, 1))) > Math.max(tol, 1e-6))
+      throw new Error(`Quadrature did not converge for pair ${tag}`);
+    lower[i][j] = lower[j][i] = Math.max(lo, -1);
+    upper[i][j] = upper[j][i] = Math.min(hi, 1);
+    if (!(lo < rho && rho < hi))
+      throw new Error(`Pair ${tag}: ρ = ${rho} is outside the attainable range (${lo.toFixed(4)}, ${hi.toFixed(4)})`);
+    let r = 0, ach = 0;
+    if (rho !== 0) {
+      const f = (t) => high.corr(i, j, t) - rho;
+      r = brent(f, -1, 1, lo - rho, hi - rho, 1e-13);
+      ach = high.corr(i, j, r);
+      if (Math.abs(ach - low.corr(i, j, r)) > Math.max(tol, 1e-6)) throw new Error(`Unresolved correlation for pair ${tag}`);
+    }
+    latent[i][j] = latent[j][i] = r;
+    achieved[i][j] = achieved[j][i] = ach;
+    ratio[i][j] = ratio[j][i] = rho === 0 ? NaN : r / rho;
+    pairs.push({i, j, rho, r, F: rho === 0 ? NaN : r / rho, lo, hi});
+  }
+  const L = cholesky(latent);
+  const lmin = d > 1 ? minEigen(latent) : 1;
+  if (!L) throw new Error(`Latent matrix R₀ is not positive definite (minimum eigenvalue ${lmin.toFixed(4)}); this target cannot be represented by a Nataf model`);
+  let residual = 0;
+  for (let i = 0; i < d; i++) for (let j = 0; j < i; j++) residual = Math.max(residual, Math.abs(achieved[i][j] - target[i][j]));
+  return new Model(margs, target, latent, achieved, lower, upper, ratio, L, residual, lmin, pairs);
+}
+
+function Model(margs, target, latent, achieved, lower, upper, ratio, L, residual, lmin, pairs) {
+  Object.assign(this, {margs, target, latent, achieved, lower, upper, ratio, L, residual, minEigen: lmin, pairs});
+  this.covariance = achieved.map((row, i) => row.map((v, j) => v * margs[i].sd * margs[j].sd));
+}
+Model.prototype.fromIndependent = function (u) {          // u → x
+  const L = this.L;
+  return this.margs.map((M, i) => { let z = 0; for (let k = 0; k <= i; k++) z += L[i][k] * u[k]; return M.q(z); });
+};
+Model.prototype.scores = function (x) {                    // x → z
+  return this.margs.map((M, i) => { const [p, q] = M.cdf2(x[i]); return score(p, q); });
+};
+Model.prototype.toIndependent = function (x) {             // x → u (solve L u = z)
+  const z = this.scores(x), L = this.L, u = [];
+  for (let i = 0; i < z.length; i++) { let s = z[i]; for (let k = 0; k < i; k++) s -= L[i][k] * u[k]; u.push(s / L[i][i]); }
+  return u;
+};
+Model.prototype.logpdf = function (x) {                    // joint Nataf density
+  const z = this.scores(x);
+  if (z.some((v) => !isFinite(v))) return -Infinity;
+  const u = this.toIndependent(x);
+  let s = 0;
+  for (let i = 0; i < z.length; i++) s += this.margs[i].lpdf(x[i]) + 0.5 * (z[i] * z[i] - u[i] * u[i]) - Math.log(this.L[i][i]);
+  return s;
+};
+Model.prototype.sample = function (n, seed) {
+  const rnd = rng(seed), d = this.margs.length, out = new Array(n);
+  for (let k = 0; k < n; k++) {
+    const u = new Array(d);
+    for (let i = 0; i < d; i++) u[i] = rnd.normal();
+    out[k] = this.fromIndependent(u);
+  }
+  return out;
+};
+// Bivariate marginal density of the pair (i, j): a 2-D Nataf density with r = R0[i][j]
+Model.prototype.pairPdf = function (i, j, xi, xj) {
+  const Mi = this.margs[i], Mj = this.margs[j], r = this.latent[i][j];
+  const [pi, qi] = Mi.cdf2(xi), [pj, qj] = Mj.cdf2(xj);
+  const zi = score(pi, qi), zj = score(pj, qj);
+  if (!isFinite(zi) || !isFinite(zj)) return 0;
+  const c = 1 - r * r, q = (zi * zi - 2 * r * zi * zj + zj * zj) / c;
+  return Math.exp(Mi.lpdf(xi) + Mj.lpdf(xj) - 0.5 * q + 0.5 * (zi * zi + zj * zj)) / Math.sqrt(c);
+};
+
+// xoshiro128** generator + Box-Muller normals, reproducible from an integer seed
+function rng(seed) {
+  let s = [0x9e3779b9, 0x243f6a88, 0xb7e15162, (seed >>> 0) || 1];
+  const next = () => {
+    const r = Math.imul(rot(Math.imul(s[1], 5), 7), 9);
+    const t = s[1] << 9;
+    s[2] ^= s[0]; s[3] ^= s[1]; s[1] ^= s[2]; s[0] ^= s[3]; s[2] ^= t; s[3] = rot(s[3], 11);
+    return (r >>> 0) / 4294967296;
+  };
+  const rot = (x, k) => (x << k) | (x >>> (32 - k));
+  for (let i = 0; i < 20; i++) next();
+  let spare = null;
+  return {uniform: next, normal() {
+    if (spare !== null) { const v = spare; spare = null; return v; }
+    let u1; do u1 = next(); while (u1 === 0);
+    const rad = Math.sqrt(-2 * Math.log(u1)), th = 2 * Math.PI * next();
+    spare = rad * Math.sin(th);
+    return rad * Math.cos(th);
+  }};
+}
+
+
+/* Rebuild a fitted model from plain data (e.g. after a Web Worker fit). */
+function restore(specs, fit) {
+  const margs = specs.map(marginal);
+  return new Model(margs, fit.target, fit.latent, fit.achieved, fit.lower, fit.upper,
+    fit.ratio, cholesky(fit.latent), fit.residual, fit.minEigen, fit.pairs);
+}
+
+/* ---------- verification cases (Liu & Der Kiureghian 1986 and exact results) ---------- */
+function verifyCases() {
+  const F = (a, b, rho, da, db) => {
+    const M = fitNataf([{family: a, mean: 1, sd: da}, {family: b, mean: 1, sd: db}],
+      {correlation: [[1, rho], [rho, 1]]});
+    return {r: M.latent[1][0], F: M.latent[1][0] / rho, M};
+  };
+  const exact = [];
+  {
+    const d = 0.3, v = F("normal", "lognormal", 0.5, 0.2, d);
+    exact.push({name: "Normal–lognormal, δ₂ = 0.3, ρ = 0.5", ref: d / Math.sqrt(Math.log1p(d * d)), val: v.F, what: "F"});
+  }
+  {
+    const s = 0.4, t = 0.7, rho = 0.5;
+    const d1 = Math.sqrt(Math.expm1(s * s)), d2 = Math.sqrt(Math.expm1(t * t));
+    const v = F("lognormal", "lognormal", rho, d1, d2);
+    exact.push({name: "Lognormal–lognormal, ζ = 0.4 and 0.7, ρ = 0.5", ref: Math.log1p(rho * d1 * d2) / (s * t), val: v.r, what: "r"});
+  }
+  {
+    const v = F("uniform", "uniform", 0.8, 0.3, 0.3);
+    exact.push({name: "Uniform–uniform, ρ = 0.8", ref: 2 * Math.sin(Math.PI * 0.8 / 6), val: v.r, what: "r"});
+  }
+  {
+    const v = F("normal", "uniform", 0.5, 0.3, 0.3);
+    exact.push({name: "Normal–uniform, ρ = 0.5", ref: Math.sqrt(Math.PI / 3), val: v.F, what: "F"});
+  }
+  {
+    const M = fitNataf([{family: "exponential", mean: 1, sd: 1}, {family: "exponential", mean: 1, sd: 1}], {correlation: [[1, 0], [0, 1]]});
+    exact.push({name: "Exponential pair, lowest attainable ρ", ref: 1 - Math.PI ** 2 / 6, val: M.lower[1][0], what: "ρ min"});
+  }
+  {
+    const v = F("normal", "normal", -0.6, 0.3, 0.3);
+    exact.push({name: "Normal–normal, ρ = −0.6", ref: -0.6, val: v.r, what: "r"});
+  }
+  const normalX = [
+    ["uniform", () => 1.023], ["exponential", () => 1.107], ["rayleigh", () => 1.014],
+    ["gumbelMax", () => 1.031], ["gumbelMin", () => 1.031],
+    ["lognormal", (d) => d / Math.sqrt(Math.log1p(d * d)), "δ/√ln(1+δ²)"],
+    ["gamma", (d) => 1.001 - 0.007 * d + 0.118 * d * d, "1.001 − 0.007δ + 0.118δ²"],
+    ["frechet", (d) => 1.030 + 0.238 * d + 0.364 * d * d, "1.030 + 0.238δ + 0.364δ²"],
+    ["weibull", (d) => 1.031 - 0.195 * d + 0.328 * d * d, "1.031 − 0.195δ + 0.328δ²"],
+  ].map(([fam, f, txt]) => ({family: fam, label: FAMILIES[fam].label, formula: txt || f(0).toFixed(3),
+    rows: [0.1, 0.3, 0.5].map((d) => ({x: d, ref: f(d), val: F("normal", fam, 0.5, 0.3, d).F}))}));
+  const pairs = [
+    ["uniform", "uniform", (r) => 1.047 - 0.047 * r * r, "1.047 − 0.047ρ²"],
+    ["uniform", "exponential", (r) => 1.133 + 0.029 * r * r, "1.133 + 0.029ρ²"],
+    ["uniform", "rayleigh", (r) => 1.038 - 0.008 * r * r, "1.038 − 0.008ρ²"],
+    ["uniform", "gumbelMax", (r) => 1.055 + 0.015 * r * r, "1.055 + 0.015ρ²"],
+    ["exponential", "exponential", (r) => 1.229 - 0.367 * r + 0.153 * r * r, "1.229 − 0.367ρ + 0.153ρ²"],
+    ["exponential", "rayleigh", (r) => 1.123 - 0.100 * r + 0.021 * r * r, "1.123 − 0.100ρ + 0.021ρ²"],
+    ["exponential", "gumbelMax", (r) => 1.142 - 0.154 * r + 0.031 * r * r, "1.142 − 0.154ρ + 0.031ρ²"],
+    ["rayleigh", "rayleigh", (r) => 1.028 - 0.029 * r, "1.028 − 0.029ρ"],
+    ["rayleigh", "gumbelMax", (r) => 1.046 - 0.045 * r + 0.006 * r * r, "1.046 − 0.045ρ + 0.006ρ²"],
+    ["gumbelMax", "gumbelMax", (r) => 1.064 - 0.069 * r + 0.005 * r * r, "1.064 − 0.069ρ + 0.005ρ²"],
+  ].map(([a, b, f, txt]) => ({a, b, label: `${FAMILIES[a].label.replace(" (Gumbel)", "")} – ${FAMILIES[b].label.replace(" (Gumbel)", "")}`,
+    formula: txt, rows: [-0.5, 0.3, 0.8].map((r) => ({x: r, ref: f(r), val: F(a, b, r, 0.3, 0.3).F}))}));
+  return {exact, normalX, pairs};
+}
+
+const api = {restore, verifyCases, Model, Phi, phi, score, lgamma, incgamma, FAMILIES, marginal, gaussHermite, makeQuad,
+  fitNataf, cholesky, minEigen, rng, fmt};
+if (typeof module === "object" && module.exports) module.exports = api;
+else root.Nataf = api;
+})(typeof self !== "undefined" ? self : this);
+
+</script>
+<script>
+{
+const $ = (id) => document.getElementById(id);
+const N = window.Nataf;
+const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"}[c]));
+const FAM = Object.entries(N.FAMILIES).map(([k, v]) => [k, v.label]);
+const eq = (d, v) => [...Array(d)].map((_, i) => [...Array(d)].map((_, j) => (i === j ? 1 : v)));
+const PRESETS = [
+  {label: "Five mixed families", vars: [["Load", "normal", 10, 2], ["Strength", "lognormal", 3.5, 1.5], ["Wind", "gumbelMax", 6, 2.5], ["Position", "uniform", 1, 1.15], ["Snow", "gamma", 6, 3.4]],
+    rho: [[1, .35, -.2, .1, .25], [.35, 1, .3, -.15, .2], [-.2, .3, 1, .28, 0], [.1, -.15, .28, 1, -.3], [.25, .2, 0, -.3, 1]]},
+  {label: "Resistance and load (HW4)", vars: [["R", "lognormal", 150, 22.5], ["S", "lognormal", 100, 20]], rho: [[1, .2], [.2, 1]]},
+  {label: "All ten families, ρ = 0.3", vars: FAM.map(([k, l], i) => [l.split(" (")[0], k, 10, 3]), rho: eq(10, 0.3)},
+  {label: "Exponential pair, ρ = −0.7 (infeasible)", vars: [["X1", "exponential", 1, 1], ["X2", "exponential", 1, 1]], rho: [[1, -.7], [-.7, 1]]},
+  {label: "Three exponentials, ρ = −0.45 (R₀ not PD)", vars: [["X1", "exponential", 1, 1], ["X2", "exponential", 1, 1], ["X3", "exponential", 1, 1]], rho: eq(3, -0.45)},
+];
+let S = {}, model = null, samples = [], fitMs = 0, view = "latent", pair = [1, 0];
+
+/* ---------- worker ---------- */
+let worker = null, jobs = {}, jobId = 0;
+try {
+  const src = $("core").textContent + `
+self.onmessage = (e) => { const m = e.data;
+  try {
+    if (m.type === "fit") { const t = performance.now(); const M = Nataf.fitNataf(m.specs, m.opts);
+      const fit = {target: M.target, latent: M.latent, achieved: M.achieved, lower: M.lower, upper: M.upper, ratio: M.ratio, residual: M.residual, minEigen: M.minEigen, pairs: M.pairs};
+      const ms = performance.now() - t; postMessage({id: m.id, ok: true, fit, ms, samples: M.sample(m.n, m.seed)}); }
+    else postMessage({id: m.id, ok: true, verify: Nataf.verifyCases()});
+  } catch (err) { postMessage({id: m.id, ok: false, error: err.message}); } };`;
+  worker = new Worker(URL.createObjectURL(new Blob([src], {type: "text/javascript"})));
+  worker.onmessage = (e) => { const j = jobs[e.data.id]; delete jobs[e.data.id]; if (j) j(e.data); };
+  worker.onerror = () => { worker = null; };
+} catch (e) { worker = null; }
+function call(msg) {
+  return new Promise((res) => {
+    if (worker) { const id = ++jobId; jobs[id] = res; worker.postMessage(Object.assign({id}, msg)); return; }
+    setTimeout(() => {
+      try {
+        if (msg.type === "verify") return res({ok: true, verify: N.verifyCases()});
+        const t = performance.now(), M = N.fitNataf(msg.specs, msg.opts);
+        res({ok: true, fit: M, ms: performance.now() - t, samples: M.sample(msg.n, msg.seed)});
+      } catch (err) { res({ok: false, error: err.message}); }
+    }, 20);
+  });
+}
+
+/* ---------- inputs ---------- */
+const num = (v) => (typeof v === "number" ? v : Number(String(v).trim().replace("−", "-")));
+function load(p) {
+  S = {vars: p.vars.map(([name, family, mean, sd]) => ({name, family, mean, sd})), rho: p.rho.map((r) => r.slice()), mode: S.mode || "corr"};
+  renderVars(); renderMatrix(); fit();
+}
+function specs() { return S.vars.map((v) => ({name: v.name, family: v.family, mean: num(v.mean), sd: num(v.sd)})); }
+function paramText(v) {
+  try { return N.marginal({family: v.family, mean: num(v.mean), sd: num(v.sd)}).param; } catch (e) { return "check inputs"; }
+}
+function renderVars() {
+  $("vars").tBodies[0].innerHTML = S.vars.map((v, i) => `<tr>
+    <td data-l="Name"><input data-i="${i}" data-k="name" value="${esc(v.name)}" aria-label="Name of variable ${i + 1}"></td>
+    <td data-l="Distribution"><select data-i="${i}" data-k="family" aria-label="Distribution of variable ${i + 1}">${FAM.map(([k, l]) => `<option value="${k}"${k === v.family ? " selected" : ""}>${l}</option>`).join("")}</select><span class="par" id="par${i}">${esc(paramText(v))}</span></td>
+    <td data-l="Mean"><input class="num" data-i="${i}" data-k="mean" inputmode="decimal" value="${esc(v.mean)}" aria-label="Mean of variable ${i + 1}"></td>
+    <td data-l="Std. dev."><input class="num" data-i="${i}" data-k="sd" inputmode="decimal" value="${esc(v.sd)}" aria-label="Standard deviation of variable ${i + 1}"></td>
+    <td data-l=""><button class="x" type="button" data-del="${i}" aria-label="Remove variable ${i + 1}" title="Remove"${S.vars.length < 2 ? " disabled" : ""}>×</button></td></tr>`).join("");
+}
+const cell = (i, j) => (S.mode === "cov" ? S.rho[i][j] * num(S.vars[i].sd) * num(S.vars[j].sd) : S.rho[i][j]);
+const show = (v) => (isFinite(v) ? String(Number(v.toPrecision(6))) : "");
+function renderMatrix() {
+  const d = S.vars.length;
+  $("mattitle").textContent = S.mode === "cov" ? "Covariance matrix" : "Correlation matrix";
+  $("m-corr").setAttribute("aria-pressed", S.mode === "corr"); $("m-cov").setAttribute("aria-pressed", S.mode === "cov");
+  $("mat").innerHTML = `<tr><th></th>${S.vars.map((v, j) => `<th>${esc(v.name || "X" + (j + 1))}</th>`).join("")}</tr>` +
+    S.vars.map((v, i) => `<tr><th>${esc(v.name || "X" + (i + 1))}</th>${S.vars.map((_, j) =>
+      `<td><input data-r="${i}" data-c="${j}" inputmode="decimal" value="${show(cell(i, j))}"${i === j ? " readonly tabindex=-1" : ""} aria-label="Entry ${i + 1},${j + 1}"></td>`).join("")}</tr>`).join("");
+}
+$("vars").addEventListener("input", (e) => {
+  const t = e.target, i = +t.dataset.i, k = t.dataset.k; if (k == null) return;
+  S.vars[i][k] = t.value;
+  if (k === "family" || k === "mean" || k === "sd") $("par" + i).textContent = paramText(S.vars[i]);
+  if (k === "name" || (S.mode === "cov" && k === "sd")) renderMatrix();
+  syncJson();
+});
+$("vars").addEventListener("change", (e) => { if (e.target.dataset.k === "family") syncJson(); });
+$("vars").addEventListener("click", (e) => {
+  const i = e.target.dataset.del; if (i == null) return;
+  S.vars.splice(+i, 1); S.rho.splice(+i, 1); S.rho.forEach((r) => r.splice(+i, 1));
+  renderVars(); renderMatrix(); syncJson();
+});
+$("add").addEventListener("click", () => {
+  const d = S.vars.length;
+  if (d >= 15) return note("This page is limited to 15 variables; the Python version has no limit.", true);
+  S.vars.push({name: "X" + (d + 1), family: "normal", mean: 10, sd: 2});
+  S.rho.forEach((r) => r.push(0)); S.rho.push([...Array(d).fill(0), 1]);
+  renderVars(); renderMatrix(); syncJson();
+});
+$("mat").addEventListener("input", (e) => {
+  const t = e.target, i = +t.dataset.r, j = +t.dataset.c, v = num(t.value);
+  const ok = isFinite(v) && t.value.trim() !== "";
+  t.classList.toggle("bad", !ok);
+  if (!ok) return;
+  const r = S.mode === "cov" ? v / (num(S.vars[i].sd) * num(S.vars[j].sd)) : v;
+  S.rho[i][j] = S.rho[j][i] = r;
+  const mirror = $("mat").querySelector(`input[data-r="${j}"][data-c="${i}"]`);
+  if (mirror) { mirror.value = t.value; mirror.classList.remove("bad"); }
+  syncJson();
+});
+for (const [id, m] of [["m-corr", "corr"], ["m-cov", "cov"]]) $(id).addEventListener("click", () => { S.mode = m; renderMatrix(); syncJson(); });
+$("preset").innerHTML = PRESETS.map((p, i) => `<option value="${i}">${esc(p.label)}</option>`).join("");
+$("preset").addEventListener("change", () => load(PRESETS[+$("preset").value]));
+$("run").addEventListener("click", fit);
+
+function note(text, err) { $("msg").textContent = text; $("msg").className = err ? "err" : ""; }
+
+/* ---------- fitting ---------- */
+async function fit() {
+  const sp = specs(), d = sp.length;
+  for (const v of sp) if (!isFinite(v.mean) || !isFinite(v.sd)) return note(`Check the mean and standard deviation of ${v.name}.`, true);
+  const n = Math.round(num($("n").value)), seed = Math.round(num($("seed").value));
+  if (!(n >= 10 && n <= 100000)) return note("Samples must be between 10 and 100,000.", true);
+  if (!(seed >= 0 && seed < 4294967296)) return note("Seed must be a whole number from 0 to 4294967295.", true);
+  const opts = S.mode === "cov" ? {covariance: S.rho.map((r, i) => r.map((v, j) => v * sp[i].sd * sp[j].sd))} : {correlation: S.rho};
+  $("run").disabled = true;
+  note(`Fitting ${d * (d - 1) / 2} pair${d === 2 ? "" : "s"}…`);
+  const res = await call({type: "fit", specs: sp, opts, n, seed});
+  $("run").disabled = false;
+  if (!res.ok) { note(res.error, true); return; }
+  model = N.restore(sp, res.fit); samples = res.samples; fitMs = res.ms;
+  note(`Fitted ${d} variables in ${res.ms < 1000 ? Math.round(res.ms) + " ms" : (res.ms / 1000).toFixed(1) + " s"}.`);
+  if (pair[0] >= d || pair[1] >= d || pair[0] === pair[1]) pair = [Math.min(1, d - 1), 0];
+  renderResults();
+}
+
+/* ---------- results ---------- */
+const VIEWS = [
+  ["latent", "Latent R₀", "Correlation of the underlying standard normal variables Z, used for sampling and for the transformation to u-space."],
+  ["ratio", "F = r₀/ρ", "Factor applied to each coefficient. F = 1 for two normal variables; F depends on the families, their c.o.v. and ρ."],
+  ["target", "Target ρ", "The correlation matrix you entered (converted from covariance if needed)."],
+  ["achieved", "Achieved ρ", "Physical correlation reproduced by the fitted model, recomputed by quadrature."],
+  ["lower", "Lower bound", "Most negative correlation a Nataf model can reach for each pair (r₀ = −1)."],
+  ["upper", "Upper bound", "Most positive correlation a Nataf model can reach for each pair (r₀ = +1)."],
+  ["covariance", "Covariance", "Achieved covariance matrix, ρ·σᵢ·σⱼ."],
+  ["sample", "Sample ρ", "Correlation of the drawn samples; agrees with the target within sampling error."],
+];
+function sampleStats() {
+  const d = model.margs.length, n = samples.length, m = Array(d).fill(0);
+  for (const r of samples) for (let i = 0; i < d; i++) m[i] += r[i] / n;
+  const c = [...Array(d)].map(() => Array(d).fill(0));
+  for (const r of samples) for (let i = 0; i < d; i++) for (let j = 0; j <= i; j++) c[i][j] += (r[i] - m[i]) * (r[j] - m[j]) / (n - 1);
+  for (let i = 0; i < d; i++) for (let j = 0; j < i; j++) c[j][i] = c[i][j];
+  const sd = c.map((r, i) => Math.sqrt(r[i]));
+  return {m, sd, corr: c.map((r, i) => r.map((v, j) => v / (sd[i] * sd[j])))};
+}
+let SS = null;
+function renderResults() {
+  SS = sampleStats();
+  const d = model.margs.length;
+  $("status").innerHTML = [
+    ["Variables", d], ["Pairs fitted", d * (d - 1) / 2],
+    ["Max |achieved − target|", model.residual.toExponential(1)],
+    ["Smallest eigenvalue of R₀", d > 1 ? model.minEigen.toFixed(4) : "1"],
+    ["Fit time", fitMs < 1000 ? Math.round(fitMs) + " ms" : (fitMs / 1000).toFixed(1) + " s"],
+  ].map(([k, v]) => `<div><span>${k}</span><b>${esc(v)}</b></div>`).join("");
+  $("tabs").innerHTML = VIEWS.map(([k, l]) => `<button type="button" data-v="${k}" aria-pressed="${k === view}">${l}</button>`).join("");
+  renderHeat(); renderSamples(); renderPoint(); renderPairSelect(); drawPair();
+}
+$("tabs").addEventListener("click", (e) => { const v = e.target.dataset.v; if (v) { view = v; [...$("tabs").children].forEach((b) => b.setAttribute("aria-pressed", b.dataset.v === v)); renderHeat(); } });
+function renderHeat() {
+  const V = VIEWS.find((v) => v[0] === view);
+  $("tabnote").textContent = V[2];
+  const M = view === "sample" ? SS.corr : model[view], names = model.margs.map((m) => m.name);
+  const isCorr = view !== "covariance";
+  const max = isCorr ? 1 : Math.max(...M.flat().map(Math.abs));
+  const fmtv = (v, i, j) => (!isFinite(v) ? "—" : view === "ratio" && i === j ? "—" : Number(v.toPrecision(view === "ratio" ? 5 : 4)).toString().replace("-", "−"));
+  $("heat").innerHTML = `<tr><th></th>${names.map((n) => `<th>${esc(n)}</th>`).join("")}</tr>` + M.map((row, i) => `<tr><th>${esc(names[i])}</th>${row.map((v, j) => {
+    let t = view === "ratio" ? (i === j || !isFinite(v) ? 0 : Math.min(Math.abs(v - 1) / 0.25, 1)) : Math.min(Math.abs(v) / max, 1);
+    const col = view === "ratio" ? "var(--rose)" : v < 0 ? "var(--dusk)" : "var(--rose)";
+    const bg = i === j && view !== "covariance" ? "transparent" : `color-mix(in srgb, ${col} ${Math.round(t * 62)}%, var(--panel))`;
+    return `<td style="background:${bg}">${fmtv(v, i, j)}</td>`;
+  }).join("")}</tr>`).join("");
+}
+function renderSamples() {
+  const n = samples.length;
+  $("sampnote").textContent = `${n.toLocaleString()} draws with seed ${$("seed").value}. The largest gap between sample and target correlation is ${Math.max(0, ...SS.corr.flat().map((v, k) => Math.abs(v - model.target.flat()[k]))).toFixed(4)}.`;
+  $("samp").innerHTML = `<tr><th>Variable</th><th>Mean</th><th>Sample mean</th><th>Std. dev.</th><th>Sample std. dev.</th></tr>` +
+    model.margs.map((m, i) => `<tr><th>${esc(m.name)}</th><td>${N.fmt(m.mean)}</td><td>${N.fmt(SS.m[i])}</td><td>${N.fmt(m.sd)}</td><td>${N.fmt(SS.sd[i])}</td></tr>`).join("");
+}
+function renderPoint() {
+  $("pt").innerHTML = `<tr><th>Variable</th><th>x</th><th>z</th><th>u</th></tr>` +
+    model.margs.map((m, i) => `<tr><th>${esc(m.name)}</th><td><input id="pt${i}" inputmode="decimal" value="${N.fmt(m.mean)}" aria-label="x for ${esc(m.name)}"></td><td id="pz${i}"></td><td id="pu${i}"></td></tr>`).join("");
+  evalPoint();
+}
+function evalPoint() {
+  const x = model.margs.map((_, i) => num($("pt" + i).value));
+  if (x.some((v) => !isFinite(v))) { $("ptout").textContent = "Enter a number for every variable."; return; }
+  const z = model.scores(x), ok = z.every(isFinite);
+  const u = ok ? model.toIndependent(x) : z.map(() => NaN);
+  model.margs.forEach((_, i) => { $("pz" + i).textContent = isFinite(z[i]) ? z[i].toFixed(4) : "outside support"; $("pu" + i).textContent = isFinite(u[i]) ? u[i].toFixed(4) : "—"; });
+  const lf = ok ? model.logpdf(x) : -Infinity;
+  $("ptout").innerHTML = ok ? `‖u‖ = <b>${Math.hypot(...u).toFixed(4)}</b> &nbsp; ln f(x) = <b>${lf.toFixed(4)}</b> &nbsp; f(x) = <b>${Math.exp(lf).toExponential(4)}</b>` : "The point lies outside the support of at least one marginal; f(x) = 0.";
+}
+$("pt").addEventListener("input", evalPoint);
+
+/* ---------- CSV ---------- */
+function csv() { return [model.margs.map((m) => `"${m.name.replace(/"/g, '""')}"`).join(","), ...samples.map((r) => r.map((v) => +v.toPrecision(10)).join(","))].join("\n"); }
+$("dl").addEventListener("click", async () => {
+  if (!model) return;
+  const data = csv();
+  try {
+    const dl = window.claude && window.claude.use ? await window.claude.use("downloads") : null;
+    if (dl) { await dl.save({filename: "nataf-samples.csv", data}); $("dlmsg").textContent = "Saved."; return; }
+  } catch (e) { $("dlmsg").textContent = "The download was not completed. Use Copy CSV instead."; return; }
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([data], {type: "text/csv"})); a.download = "nataf-samples.csv"; a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+  $("dlmsg").textContent = "If no file appeared, use Copy CSV.";
+});
+$("copycsv").addEventListener("click", async () => {
+  if (!model) return;
+  try { await navigator.clipboard.writeText(csv()); $("dlmsg").textContent = `Copied ${samples.length.toLocaleString()} rows.`; }
+  catch (e) { $("dlmsg").textContent = "Copying was blocked by the browser."; }
+});
+
+/* ---------- pair plot ---------- */
+function renderPairSelect() {
+  const opts = model.margs.map((m, i) => `<option value="${i}">${esc(m.name)}</option>`).join("");
+  $("px").innerHTML = opts; $("py").innerHTML = opts;
+  $("px").value = pair[1]; $("py").value = pair[0];
+}
+for (const id of ["px", "py"]) $(id).addEventListener("change", () => {
+  const a = +$("px").value, b = +$("py").value;
+  if (a === b) { const other = model.margs.findIndex((_, k) => k !== a); if (id === "px") $("py").value = other; else $("px").value = other; }
+  pair = [+$("py").value, +$("px").value]; drawPair();
+});
+function niceTicks(a, b, n) {
+  const st0 = (b - a) / n, mag = 10 ** Math.floor(Math.log10(st0));
+  const st = [1, 2, 2.5, 5, 10].map((m) => m * mag).find((s) => s >= st0) || 10 * mag, out = [];
+  for (let v = Math.ceil(a / st) * st; v <= b + st * 1e-9; v += st) out.push(+v.toPrecision(10));
+  return out;
+}
+function range(M) {
+  let a = M.q(-3.1), b = M.q(3.1);
+  if (M.lo != null) a = Math.max(a, M.lo); if (M.hi != null) b = Math.min(b, M.hi);
+  const pad = (b - a) * 0.06; return [M.lo != null && a - pad < M.lo ? M.lo - pad * 0.3 : a - pad, M.hi != null && b + pad > M.hi ? M.hi + pad * 0.3 : b + pad];
+}
+const RAMP = [[26, 15, 31], [74, 46, 92], [143, 122, 168], [255, 143, 163], [255, 228, 234]];
+function ramp(t) {
+  t = Math.max(0, Math.min(1, t)) ** 0.75 * (RAMP.length - 1);
+  const k = Math.min(Math.floor(t), RAMP.length - 2), f = t - k;
+  return RAMP[k].map((c, i) => Math.round(c + (RAMP[k + 1][i] - c) * f));
+}
+function contours(G, nx, ny, level) {
+  const segs = [], v = (ix, iy) => G[iy * nx + ix];
+  for (let iy = 0; iy < ny - 1; iy++) for (let ix = 0; ix < nx - 1; ix++) {
+    const a = v(ix, iy), b = v(ix + 1, iy), c = v(ix + 1, iy + 1), d = v(ix, iy + 1);
+    const idx = (a > level) | ((b > level) << 1) | ((c > level) << 2) | ((d > level) << 3);
+    if (idx === 0 || idx === 15) continue;
+    const e = [[ix + (level - a) / (b - a), iy], [ix + 1, iy + (level - b) / (c - b)], [ix + (level - d) / (c - d), iy + 1], [ix, iy + (level - a) / (d - a)]];
+    const T = {1: [[3, 0]], 2: [[0, 1]], 3: [[3, 1]], 4: [[1, 2]], 5: [[3, 0], [1, 2]], 6: [[0, 2]], 7: [[3, 2]], 8: [[2, 3]], 9: [[0, 2]], 10: [[0, 1], [2, 3]], 11: [[1, 2]], 12: [[1, 3]], 13: [[0, 1]], 14: [[0, 3]]}[idx];
+    for (const [p, q] of T) segs.push([e[p], e[q]]);
+  }
+  return segs;
+}
+const cv = $("pair");
+function drawPair() {
+  if (!model || model.margs.length < 2) { const c = cv.getContext("2d"); c.clearRect(0, 0, cv.width, cv.height); return; }
+  const W = cv.clientWidth, H = cv.clientHeight, dpr = window.devicePixelRatio || 1;
+  cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr);
+  const g = cv.getContext("2d"); g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, W, H);
+  const [iy, ix] = pair, MX = model.margs[ix], MY = model.margs[iy];
+  const narrow = W < 520, strip = narrow ? 40 : 58;
+  const L = narrow ? 46 : 62, R = W - strip - 10, T = strip + 10, B = H - (narrow ? 40 : 48);
+  const [x0, x1] = range(MX), [y0, y1] = range(MY);
+  const sx = (x) => L + (x - x0) / (x1 - x0) * (R - L), sy = (y) => B - (y - y0) / (y1 - y0) * (B - T);
+  // density grid
+  const nx = 150, ny = 150, G = new Float64Array(nx * ny);
+  let gmax = 0;
+  for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
+    const x = x0 + (i + 0.5) / nx * (x1 - x0), y = y0 + (j + 0.5) / ny * (y1 - y0);
+    const f = model.pairPdf(ix, iy, x, y); G[j * nx + i] = isFinite(f) ? f : 0; if (G[j * nx + i] > gmax) gmax = G[j * nx + i];
+  }
+  const off = document.createElement("canvas"); off.width = nx; off.height = ny;
+  const oc = off.getContext("2d"), img = oc.createImageData(nx, ny);
+  for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
+    const [r, gg, b] = ramp(G[j * nx + i] / gmax), k = ((ny - 1 - j) * nx + i) * 4;
+    img.data[k] = r; img.data[k + 1] = gg; img.data[k + 2] = b; img.data[k + 3] = 255;
+  }
+  oc.putImageData(img, 0, 0);
+  g.imageSmoothingEnabled = true; g.drawImage(off, L, T, R - L, B - T);
+  // contours
+  g.strokeStyle = "rgba(255,255,255,.55)"; g.lineWidth = 1;
+  const gx = (u) => L + (u + 0.5) / nx * (R - L), gy = (v) => B - (v + 0.5) / ny * (B - T);
+  for (const lv of [0.05, 0.15, 0.3, 0.5, 0.7, 0.9]) {
+    g.beginPath();
+    for (const [[a, b], [c, d]] of contours(G, nx, ny, lv * gmax)) { g.moveTo(gx(a), gy(b)); g.lineTo(gx(c), gy(d)); }
+    g.stroke();
+  }
+  // samples
+  g.fillStyle = "rgba(20,8,24,.55)";
+  const shown = samples.slice(0, narrow ? 700 : 1500);
+  for (const r of shown) { const px = sx(r[ix]), py = sy(r[iy]); if (px > L && px < R && py > T && py < B) g.fillRect(px - 1.2, py - 1.2, 2.4, 2.4); }
+  // marginal strips: histogram of samples and exact pdf
+  const strips = (M, idx, a, b, horiz) => {
+    const nb = 40, h = Array(nb).fill(0), w = (b - a) / nb;
+    for (const r of samples) { const k = Math.floor((r[idx] - a) / w); if (k >= 0 && k < nb) h[k]++; }
+    const dens = h.map((c) => c / (samples.length * w));
+    const xs = [...Array(200)].map((_, k) => a + (k + 0.5) / 200 * (b - a)), fs = xs.map((x) => Math.exp(M.lpdf(x)));
+    const top = Math.max(...fs.filter(isFinite), ...dens) || 1, span = strip - 6;
+    g.fillStyle = "rgba(143,122,168,.45)";
+    dens.forEach((v, k) => {
+      const len = v / top * span;
+      if (horiz) g.fillRect(sx(a + k * w), T - 4 - len, sx(a + (k + 1) * w) - sx(a + k * w) - 0.5, len);
+      else g.fillRect(R + 4, sy(a + (k + 1) * w), len, sy(a + k * w) - sy(a + (k + 1) * w) - 0.5);
+    });
+    g.strokeStyle = "#ff8fa3"; g.lineWidth = 1.6; g.beginPath();
+    xs.forEach((x, k) => { const len = (isFinite(fs[k]) ? fs[k] : 0) / top * span; const P = horiz ? [sx(x), T - 4 - len] : [R + 4 + len, sy(x)]; k ? g.lineTo(...P) : g.moveTo(...P); });
+    g.stroke();
+  };
+  strips(MX, ix, x0, x1, true); strips(MY, iy, y0, y1, false);
+  // axes
+  g.strokeStyle = "#43314a"; g.lineWidth = 1; g.strokeRect(L + 0.5, T + 0.5, R - L - 1, B - T - 1);
+  g.fillStyle = "#bdaec3"; g.font = "13px Inter, system-ui, sans-serif";
+  const fx = (v) => Number(v.toPrecision(4)).toString().replace("-", "−");
+  g.textAlign = "center"; g.textBaseline = "top";
+  niceTicks(x0, x1, narrow ? 4 : 6).forEach((t) => { const p = sx(t); if (p >= L && p <= R) { g.fillRect(p, B, 1, 5); g.fillText(fx(t), p, B + 8); } });
+  g.textAlign = "right"; g.textBaseline = "middle";
+  niceTicks(y0, y1, narrow ? 4 : 5).forEach((t) => { const p = sy(t); if (p >= T && p <= B) { g.fillRect(L - 5, p, 5, 1); g.fillText(fx(t), L - 8, p); } });
+  g.fillStyle = "#f7f0f8"; g.font = "500 14px Inter, system-ui, sans-serif";
+  g.textAlign = "left"; g.textBaseline = "top";
+  g.fillText(`${MX.name}  →`, L + 10, B - 24);
+  g.save(); g.translate(L + 14, T + 10); g.rotate(Math.PI / 2); g.fillText(`${MY.name}  →`, 0, 0); g.restore();
+  // figures for the pair
+  const a = Math.max(ix, iy), b = Math.min(ix, iy);
+  const rho = model.target[a][b], r0 = model.latent[a][b];
+  $("pairfigs").innerHTML = [["Target ρ", rho.toFixed(4)], ["Latent r₀", r0.toFixed(4)], ["F = r₀/ρ", rho ? (r0 / rho).toFixed(4) : "—"],
+    ["Attainable ρ", `${model.lower[a][b].toFixed(3)} to ${model.upper[a][b].toFixed(3)}`]].map(([k, v]) => `<div><span>${k}</span><b>${esc(v.replace(/-/g, "−"))}</b></div>`).join("");
+}
+const ro = new ResizeObserver(() => drawPair()); ro.observe(cv);
+
+/* ---------- JSON ---------- */
+function syncJson() {
+  const o = {variables: S.vars.map((v) => ({name: v.name, family: v.family, mean: num(v.mean), sd: num(v.sd)}))};
+  if (S.mode === "cov") o.covariance = S.rho.map((r, i) => r.map((_, j) => +cell(i, j).toPrecision(10))); else o.correlation = S.rho;
+  const line = (x) => JSON.stringify(x);
+  const mat = o.covariance || o.correlation, key = o.covariance ? "covariance" : "correlation";
+  $("json").value = `{\n "variables": [\n${o.variables.map((v) => "  " + line(v)).join(",\n")}\n ],\n "${key}": [\n${mat.map((r) => "  " + line(r)).join(",\n")}\n ]\n}`;
+}
+$("jcopy").addEventListener("click", async () => { try { await navigator.clipboard.writeText($("json").value); $("jmsg").textContent = "Copied."; } catch (e) { $("jmsg").textContent = "Copying was blocked; select the text instead."; } });
+$("japply").addEventListener("click", () => {
+  try {
+    const o = JSON.parse($("json").value), vars = o.variables;
+    if (!Array.isArray(vars) || !vars.length) throw new Error("variables must be a non-empty list");
+    for (const v of vars) if (!N.FAMILIES[v.family]) throw new Error(`unknown family "${v.family}"; use one of ${Object.keys(N.FAMILIES).join(", ")}`);
+    const d = vars.length, M = o.covariance || o.correlation;
+    if (!M || M.length !== d || M.some((r) => r.length !== d)) throw new Error(`give a ${d}×${d} correlation or covariance matrix`);
+    const rho = o.covariance ? M.map((r, i) => r.map((v, j) => v / (vars[i].sd * vars[j].sd))) : M;
+    S.mode = o.covariance ? "cov" : "corr";
+    load({vars: vars.map((v, i) => [String(v.name || "X" + (i + 1)), v.family, v.mean, v.sd]), rho});
+    $("jmsg").textContent = "Applied.";
+  } catch (e) { $("jmsg").textContent = "Not applied: " + e.message; }
+});
+
+/* ---------- verification ---------- */
+async function verify() {
+  const t = performance.now(), res = await call({type: "verify"}), ms = performance.now() - t;
+  if (!res.ok) { $("vsum").textContent = "Verification failed: " + res.error; return; }
+  const v = res.verify, sg = (x) => (x < 0 ? "−" : "") + Math.abs(x);
+  const ex = Math.max(...v.exact.map((e) => Math.abs(e.val - e.ref)));
+  let worst = 0; for (const grp of [...v.normalX, ...v.pairs]) for (const r of grp.rows) worst = Math.max(worst, Math.abs(r.val / r.ref - 1));
+  $("vsum").innerHTML = `Exact cases within <span class="ok">${ex.toExponential(0)}</span>; published F formulas within <span class="ok">${(worst * 100).toFixed(2)}%</span> <span class="small mute">(${v.exact.length + 3 * (v.normalX.length + v.pairs.length)} fits, ${(ms / 1000).toFixed(1)} s)</span>`;
+  $("vexact").innerHTML = `<tr><th>Case</th><th>Exact</th><th>Computed</th><th>Error</th></tr>` + v.exact.map((e) =>
+    `<tr><td>${esc(e.name)}<span class="f">${esc(e.what)}</span></td><td>${e.ref.toFixed(8).replace("-", "−")}</td><td>${e.val.toFixed(8).replace("-", "−")}</td><td>${Math.abs(e.val - e.ref).toExponential(1)}</td></tr>`).join("");
+  const cells = (rows) => rows.map((r) => `<td>${r.val.toFixed(4)}<span class="f">${r.ref.toFixed(4)}</span></td>`).join("");
+  const dmax = (rows) => { const d = rows.reduce((m, r) => (Math.abs(r.val / r.ref - 1) > Math.abs(m) ? r.val / r.ref - 1 : m), 0); return sg(+(d * 100).toFixed(2)) + "%"; };
+  $("vnx").innerHTML = `<tr><th>Second variable</th>${v.normalX[0].rows.map((r) => `<th>δ = ${r.x}</th>`).join("")}<th>Max diff.</th></tr>` + v.normalX.map((g) =>
+    `<tr><td>${esc(g.label)}<span class="f">F = ${esc(g.formula)}</span></td>${cells(g.rows)}<td>${dmax(g.rows)}</td></tr>`).join("");
+  $("vpair").innerHTML = `<tr><th>Pair</th>${v.pairs[0].rows.map((r) => `<th>ρ = ${sg(r.x)}</th>`).join("")}<th>Max diff.</th></tr>` + v.pairs.map((g) =>
+    `<tr><td>${esc(g.label)}<span class="f">F = ${esc(g.formula)}</span></td>${cells(g.rows)}<td>${dmax(g.rows)}</td></tr>`).join("");
+}
+
+load(PRESETS[0]);
+syncJson();
+setTimeout(verify, 400);
+}
+</script>
+</body>
+</html>
